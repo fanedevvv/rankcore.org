@@ -108,7 +108,7 @@ async function handleChangelogs(interaction) {
 }
 
 async function handleInvite(interaction, client) {
-  const link = `https://discord.com/api/oauth2/authorize?client_id=${client.user.id}&permissions=303600576574&scope=bot%20applications.commands`;
+  const link = `https://discord.com/api/oauth2/authorize?client_id=${client.user.id}&permissions=1429116153079&scope=bot%20applications.commands`;
 
   const acc = typeof client.config?.embedColor === "string" && client.config.embedColor.startsWith("#")
     ? parseInt(client.config.embedColor.slice(1), 16) : 0x8b5cf6;
@@ -156,7 +156,7 @@ async function handleInfo(interaction, client) {
   const memPct    = ((process.memoryUsage().heapUsed / os.totalmem()) * 100).toFixed(1);
   const acc       = typeof client.config?.embedColor === "string" && client.config.embedColor.startsWith("#")
     ? parseInt(client.config.embedColor.slice(1), 16) : 0x6366f1;
-  const inviteURL = `https://discord.com/api/oauth2/authorize?client_id=${client.user.id}&permissions=303600576574&scope=bot%20applications.commands`;
+  const inviteURL = `https://discord.com/api/oauth2/authorize?client_id=${client.user.id}&permissions=1429116153079&scope=bot%20applications.commands`;
 
   const container = new ContainerBuilder().setAccentColor(acc)
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${client.user.username}`))

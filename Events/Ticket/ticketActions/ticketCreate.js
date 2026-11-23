@@ -263,6 +263,8 @@ async function createTicket(interaction, cat, docs, client, intakeAnswers) {
             permissionOverwrites: [
                 // Deny @everyone by default (private ticket)
                 { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+                // The bot keeps access to the ticket it creates, so tickets work without Administrator
+                { id: guild.members.me?.id ?? interaction.client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ManageChannels] },
                 // Grant owner full access
                 { id: ownerId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.EmbedLinks] },
                 // Grant support role if configured

@@ -18,7 +18,7 @@ const { parseEmoji } = require('./emojis');
 // ─────────────────────── CONSTANTS ────────────────────────────────────────────
 
 const SUPPORT_URL     = "https://discord.gg/wPJ5kSM4Ea";
-const INVITE_URL      = (clientId) => `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=303600576574&scope=bot%20applications.commands`;
+const INVITE_URL      = (clientId) => `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=1429116153079&scope=bot%20applications.commands`;
 
 // Default accent colours by type
 const ACCENT = {

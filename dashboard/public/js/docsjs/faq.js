@@ -4,7 +4,7 @@
 export const FAQS = {
   'getting-started': [
     { q: 'Why doesn\'t RankCore respond to commands?', a: 'Check that the RankCore role has <strong>Send Messages</strong> and <strong>View Channel</strong> permissions in the channel. Also verify the bot is online with <code>/bot ping</code>.' },
-    { q: 'How do I give RankCore Administrator permission?', a: 'Go to Server Settings → Roles → find the RankCore role → toggle the Administrator permission ON. This is the easiest way to ensure everything works.' },
+    { q: 'Does RankCore need Administrator?', a: 'No. The invite link already asks for every permission RankCore uses (Manage Channels, Manage Roles, Manage Messages, Kick/Ban/Timeout, Manage Webhooks, View Audit Log and the voice permissions). If a feature fails, move the RankCore role above the roles it manages and check the channel\'s permission overrides.' },
     { q: 'Can I add RankCore to multiple servers?', a: 'Yes. Use the invite link for each server separately. Each server gets its own independent configuration.' },
     { q: 'Why can\'t I see the dashboard for my server?', a: 'You must have the <strong>Manage Server</strong> Discord permission on that server, OR have been granted a Dashboard Role by an admin in Settings → Dashboard Roles.' },
     { q: 'How do I change the command prefix?', a: 'Run <code>/prefix set [prefix]</code> in Discord, or go to Settings → Prefix in the dashboard.' },

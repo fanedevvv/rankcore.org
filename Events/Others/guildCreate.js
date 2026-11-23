@@ -63,7 +63,7 @@
         .setAuthor({
           name: client.user.username,
           iconURL: client.user.displayAvatarURL(),
-          url: `https://discord.com/oauth2/authorize?client_id=${client.user.id}&permissions=8&scope=bot%20applications.commands`,
+          url: `https://discord.com/oauth2/authorize?client_id=${client.user.id}&permissions=1429116153079&scope=bot%20applications.commands`,
         })
         .setTitle("Thank you for adding me!")
         .setDescription(
@@ -91,7 +91,7 @@
       const inviteButton = new ButtonBuilder()
         .setLabel("Invite Me")
         .setStyle(ButtonStyle.Link)
-        .setURL(`https://discord.com/oauth2/authorize?client_id=${client.user.id}&permissions=8&scope=bot%20applications.commands`);
+        .setURL(`https://discord.com/oauth2/authorize?client_id=${client.user.id}&permissions=1429116153079&scope=bot%20applications.commands`);
 
 
       const privacyButton = new ButtonBuilder()

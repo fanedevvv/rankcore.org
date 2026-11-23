@@ -102,7 +102,7 @@ module.exports = {
     }
 
     if (sub === "invite") {
-      const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${client.user.id}&permissions=303600576574&scope=bot%20applications.commands`;
+      const inviteUrl = `https://discord.com/api/oauth2/authorize?client_id=${client.user.id}&permissions=1429116153079&scope=bot%20applications.commands`;
       return interaction.reply({
         components: [
           new ContainerBuilder().setAccentColor(accentColor)

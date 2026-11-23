@@ -39,7 +39,7 @@ module.exports = (client) => {
           : 0x7b20c8;
 
       // Build URLs
-      const inviteUrl = `https://discord.com/oauth2/authorize?client_id=${client.user.id}&permissions=8&scope=bot%20applications.commands`;
+      const inviteUrl = `https://discord.com/oauth2/authorize?client_id=${client.user.id}&permissions=1429116153079&scope=bot%20applications.commands`;
       const supportUrl = client.config?.supportURL || `https://discord.gg/a9Kea3ymC7`;
       const docsUrl = client.config?.docsUrl || `https://dash.rankcore.org/docs`;
 

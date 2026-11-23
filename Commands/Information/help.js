@@ -216,7 +216,7 @@ function makeHomeContainer({ client, servers, users, accentColor, bannerName, op
       new ActionRowBuilder().addComponents(
         new ButtonBuilder().setLabel("Dashboard").setStyle(ButtonStyle.Link).setURL(dashUrl),
         new ButtonBuilder().setLabel("Support").setStyle(ButtonStyle.Link).setURL("https://discord.gg/a9Kea3ymC7"),
-        new ButtonBuilder().setLabel("Invite").setStyle(ButtonStyle.Link).setURL(`https://discord.com/api/oauth2/authorize?client_id=${client.user.id}&permissions=303600576574&scope=bot%20applications.commands`),
+        new ButtonBuilder().setLabel("Invite").setStyle(ButtonStyle.Link).setURL(`https://discord.com/api/oauth2/authorize?client_id=${client.user.id}&permissions=1429116153079&scope=bot%20applications.commands`),
       )
     );
 }
@@ -266,7 +266,7 @@ function makeCategoryContainer({ client, selectedCategory, page, totalPages, ite
       new ActionRowBuilder().addComponents(
         new ButtonBuilder().setLabel("Dashboard").setStyle(ButtonStyle.Link).setURL(`${process.env.DASHBOARD_URL || "https://dash.rankcore.org"}/guild/${guildId}`),
         new ButtonBuilder().setLabel("Support").setStyle(ButtonStyle.Link).setURL("https://discord.gg/a9Kea3ymC7"),
-        new ButtonBuilder().setLabel("Invite").setStyle(ButtonStyle.Link).setURL(`https://discord.com/api/oauth2/authorize?client_id=${client.user.id}&permissions=303600576574&scope=bot%20applications.commands`),
+        new ButtonBuilder().setLabel("Invite").setStyle(ButtonStyle.Link).setURL(`https://discord.com/api/oauth2/authorize?client_id=${client.user.id}&permissions=1429116153079&scope=bot%20applications.commands`),
       )
     );
 }

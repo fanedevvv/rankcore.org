@@ -14,7 +14,7 @@ export const essentialGuides = {
         <div class="step" data-anim="fadeUp" data-delay="0.15"><div class="step-num">3</div><div class="step-body"><h5>Authorise permissions</h5><p>Review and click Authorise. RankCore requests only what it needs to function.</p></div></div>
         <div class="step" data-anim="fadeUp" data-delay="0.2"><div class="step-num">4</div><div class="step-body"><h5>Verify it's working</h5><p>Run <code>/bot info</code> — you'll see status, latency, and shard info.</p></div></div>
       </div>
-      <div class="callout tip" data-anim="fadeUp" data-delay="0.25"><i data-lucide="lightbulb"></i><div class="callout-body"><strong>Recommended permission</strong>Grant <code>Administrator</code> for the smoothest setup. At minimum: <code>Manage Roles</code>, <code>Manage Channels</code>, <code>Send Messages</code>, <code>View Channels</code>.</div></div>
+      <div class="callout tip" data-anim="fadeUp" data-delay="0.25"><i data-lucide="lightbulb"></i><div class="callout-body"><strong>Permissions</strong>RankCore does not need <code>Administrator</code>: keep the permissions the invite link asks for. The most important ones are <code>Manage Roles</code>, <code>Manage Channels</code>, <code>Send Messages</code> and <code>View Channels</code>.</div></div>
       <div class="example-block" data-anim="fadeUp" data-delay="0.3">
         <div class="example-label"><i data-lucide="play-circle"></i>Quick verify command</div>
         <div class="code-block"><span class="c">// Run in your server to confirm RankCore is connected</span>

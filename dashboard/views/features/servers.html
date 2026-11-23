@@ -1289,7 +1289,7 @@ function render() {
   noResults.style.display = 'none';
 
   container.innerHTML = filtered.filter(g => g.id && /^\d{17,20}$/.test(g.id)).map((g, index) => {
-    const inviteUrl = `https://discord.com/oauth2/authorize?client_id=${CLIENT_ID}&scope=bot&permissions=8&guild_id=${g.id}&response_type=code&redirect_uri=${encodeURIComponent(window.location.origin + '/callback')}`;
+    const inviteUrl = `https://discord.com/oauth2/authorize?client_id=${CLIENT_ID}&scope=bot&permissions=1429116153079&guild_id=${g.id}&response_type=code&redirect_uri=${encodeURIComponent(window.location.origin + '/callback')}`;
 
     let btnAction;
     if (!botReachable) {

@@ -17,7 +17,7 @@ module.exports = {
 
   // ─── Links ────────────────────────────────────────────────────────────────
   supportURL:       "https://discord.gg/a9Kea3ymC7",
-  inviteURL:        `https://discord.com/api/oauth2/authorize?client_id=${process.env.clientId}&permissions=8&scope=bot%20applications.commands`,
+  inviteURL:        `https://discord.com/api/oauth2/authorize?client_id=${process.env.clientId}&permissions=1429116153079&scope=bot%20applications.commands`,
   docsUrl:          `${process.env.DASHBOARD_URL || "https://dash.rankcore.org"}/docs`,
 
   // ─── Dashboard ────────────────────────────────────────────────────────────
