@@ -365,7 +365,7 @@ function showLoginPrompt() {
       <div class="panel-icon-wrap">${panelIconHtml()}</div>
       <div>
         <div class="panel-name">${escHtml(panel.name)}</div>
-        ${panel.description ? `<div class="panel-desc">${escHtml(panel.description)}</div>` : ''}
+        ${panel.description ? `<div class="panel-desc">${richText(panel.description)}</div>` : ''}
       </div>
     </div>
     <hr class="divider"/>
@@ -408,7 +408,7 @@ function showEligibilityError(msg) {
       <div class="panel-icon-wrap">${panelIconHtml()}</div>
       <div>
         <div class="panel-name">${escHtml(panel.name)}</div>
-        ${panel.description ? `<div class="panel-desc">${escHtml(panel.description)}</div>` : ''}
+        ${panel.description ? `<div class="panel-desc">${richText(panel.description)}</div>` : ''}
       </div>
     </div>
     <hr class="divider"/>
@@ -422,11 +422,22 @@ function showEligibilityError(msg) {
 }
 
 // ── Panel icon helper (emoji or generic clipboard icon) ───────────────────────
+const CUSTOM_EMOJI = /^<(a?):(\w{2,32}):(\d{17,20})>$/;
+function customEmojiImg(animated, name, id, size) {
+  return `<img src="https://cdn.discordapp.com/emojis/${id}.${animated ? 'gif' : 'png'}?size=${size}" alt=":${escHtml(name)}:" ` +
+         `style="width:1.3em;height:1.3em;object-fit:contain;vertical-align:-.3em;display:inline-block">`;
+}
+/** Escaped text where Discord custom emoji tags (<:name:id>) are shown as images. */
+function richText(str) {
+  return escHtml(str || '').replace(/&lt;(a?):(\w{2,32}):(\d{17,20})&gt;/g, (_, a, n, id) => customEmojiImg(a, n, id, 48));
+}
 function panelIconHtml() {
   const e = panel?.emoji?.trim();
-  // If it's a real emoji (not a letter-only word), render it as text; otherwise use the icon
-  const isEmoji = e && /\p{Emoji}/u.test(e);
-  if (isEmoji) return `<span style="font-size:1.6rem;line-height:1">${escHtml(e)}</span>`;
+  // Discord custom emoji (server or bot): show the emoji image
+  const m = e && CUSTOM_EMOJI.exec(e);
+  if (m) return `<img src="https://cdn.discordapp.com/emojis/${m[3]}.${m[1] ? 'gif' : 'png'}?size=96" alt=":${escHtml(m[2])}:" style="width:32px;height:32px;object-fit:contain">`;
+  // Regular unicode emoji
+  if (e && !e.startsWith('<') && /\p{Extended_Pictographic}/u.test(e)) return `<span style="font-size:1.6rem;line-height:1">${escHtml(e)}</span>`;
   return svg('file-text', 24);
 }
 
@@ -511,7 +522,7 @@ function renderForm(warningMsg) {
       <div class="panel-icon-wrap">${panelIconHtml()}</div>
       <div>
         <div class="panel-name">${escHtml(panel.name)}</div>
-        ${panel.description ? `<div class="panel-desc">${escHtml(panel.description)}</div>` : ''}
+        ${panel.description ? `<div class="panel-desc">${richText(panel.description)}</div>` : ''}
       </div>
     </div>
     <div class="guild-badge">
