@@ -336,6 +336,25 @@ select.inp { appearance: none; padding-right: 36px; }
 
 /* ── Divider ── */
 .divider { height: 1px; background: var(--border); margin: 16px 0; }
+
+/* ── Live Discord preview of the giveaway message ── */
+.gv-wrap{margin-top:22px}
+.gv-label{font-size:11px;font-weight:700;color:var(--muted2,#6b7280);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px}
+.gv-prev{background:#313338;border-radius:10px;padding:14px;font-family:'gg sans','Noto Sans',system-ui,sans-serif;max-width:560px}
+.gv-embed{display:flex;background:#2b2d31;border-radius:4px;overflow:hidden}
+.gv-bar{width:4px;flex-shrink:0;background:#E05CFF}
+.gv-body{padding:10px 14px 12px 12px;flex:1;min-width:0;display:grid;grid-template-columns:1fr auto;gap:0 12px}
+.gv-author{font-size:12px;font-weight:600;color:#f2f3f5;margin:2px 0 6px}
+.gv-desc{font-size:13.5px;line-height:1.45;color:#dbdee1;word-wrap:break-word}
+.gv-desc h4{font-size:19px;font-weight:700;color:#f2f3f5;margin:2px 0 6px;display:flex;align-items:center;gap:6px}
+.gv-desc .sub{font-size:12px;color:#949ba4}
+.gv-desc .mention{background:rgba(88,101,242,.3);color:#c9cdfb;border-radius:3px;padding:0 2px}
+.gv-ce{display:inline-block!important;width:1.3em;height:1.3em;vertical-align:-.3em;object-fit:contain;margin-right:2px}
+.gv-thumb{width:72px;height:72px;object-fit:contain;margin-top:4px}
+.gv-foot{grid-column:1/-1;font-size:11.5px;color:#b5bac1;margin-top:10px}
+.gv-btns{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.gv-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:4px;font-size:13.5px;font-weight:500;color:#fff}
+.gv-btn.green{background:#248046}.gv-btn.grey{background:#4e5058;opacity:.65}
 </style>
 
 <style>
@@ -595,6 +614,11 @@ function escapeHtml(s) {
             Launch Giveaway
           </button>
           <span style="font-size:12px;color:var(--muted2)">The bot will post immediately in the selected channel.</span>
+        </div>
+
+        <div class="gv-wrap">
+          <div class="gv-label">Live preview</div>
+          <div class="gv-prev" id="gv-preview"></div>
         </div>
       </div>
     </div>
@@ -892,6 +916,60 @@ async function createGiveaway() {
     btn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/></svg> Launch Giveaway';
   }
 }
+
+/* ── Live preview of the giveaway message (mirrors Commands/Giveaway/giveaway.js) ── */
+var GV = {
+  gift: '1577929912092991618', trophy: '1577929913703465020', timer: '1577929915221671950', ticket: '1577929917776011294',
+  host: '1577929919453732894', party: '1577929920812949559', bonus: '1577929922444271686', lock: '1577929923878854788',
+};
+function gvImg(name) { return '<img class="gv-ce" alt="" src="https://cdn.discordapp.com/emojis/' + GV[name] + '.png?size=48">'; }
+function gvEsc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
+function gvDuration(str) {
+  var m = /^(\d+(?:\.\d+)?)\s*(s|sec|m|min|h|hr|d|day|w|wk)s?$/i.exec((str || '').trim());
+  if (!m) return null;
+  var mult = { s: 1, sec: 1, m: 60, min: 60, h: 3600, hr: 3600, d: 86400, day: 86400, w: 604800, wk: 604800 }[m[2].toLowerCase()];
+  return parseFloat(m[1]) * mult * 1000;
+}
+function gvRelative(ms) {
+  var s = Math.round(ms / 1000), units = [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]];
+  for (var i = 0; i < units.length; i++) { var n = Math.floor(s / units[i][1]); if (n >= 1) return 'in ' + n + ' ' + units[i][0] + (n > 1 ? 's' : ''); }
+  return 'in a moment';
+}
+function updateGiveawayPreview() {
+  var box = document.getElementById('gv-preview'); if (!box) return;
+  var v = function (id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
+  var prize = v('f-prize') || 'Discord Nitro 1 Month';
+  var winners = parseInt(v('f-winners')) || 1;
+  var desc = v('f-desc');
+  var durMs = gvDuration(v('f-duration'));
+  var ends = durMs ? new Date(Date.now() + durMs) : null;
+  var endsTxt = ends ? gvRelative(durMs) + ' · ' + ends.toLocaleString([], { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '<span class="sub">set a duration (e.g. 1h, 2d)</span>';
+  var rr = v('f-req-role'), br = v('f-bon-role'), be = parseInt(v('f-bon-entries')) || 0;
+  var lines = [
+    '<h4>' + gvImg('gift') + gvEsc(prize) + '</h4>',
+    desc ? '<div>' + gvEsc(desc).replace(/\n/g, '<br>') + '</div>' : '',
+    '<div style="height:8px"></div>',
+    '<div>' + gvImg('timer') + '<b>Ends</b> ' + endsTxt + '</div>',
+    '<div>' + gvImg('trophy') + '<b>' + winners + ' winner' + (winners === 1 ? '' : 's') + '</b></div>',
+    '<div>' + gvImg('host') + '<b>Hosted by</b> <span class="mention">@you</span></div>',
+    rr ? '<div>' + gvImg('lock') + '<b>Required role</b> <span class="mention">@role</span></div>' : '',
+    br && be > 0 ? '<div>' + gvImg('bonus') + '<b>Bonus</b> <span class="mention">@role</span> gets <b>+' + be + ' entr' + (be === 1 ? 'y' : 'ies') + '</b></div>' : '',
+    '<div style="height:8px"></div>',
+    '<div class="sub">Press <b>Enter</b> to join · press it again to leave</div>',
+  ];
+  box.innerHTML =
+    '<div class="gv-embed"><div class="gv-bar"></div><div class="gv-body">' +
+      '<div><div class="gv-author">🎉 GIVEAWAY</div><div class="gv-desc">' + lines.join('') + '</div></div>' +
+      '<img class="gv-thumb" alt="" src="https://cdn.discordapp.com/emojis/' + GV.gift + '.png?size=128">' +
+      '<div class="gv-foot">ID 0000000000 • Ends' + (ends ? ' • ' + ends.toLocaleDateString() : '') + '</div>' +
+    '</div></div>' +
+    '<div class="gv-btns"><span class="gv-btn green">' + gvImg('gift') + 'Enter</span><span class="gv-btn grey">' + gvImg('ticket') + '0 participants</span></div>';
+}
+['input', 'change'].forEach(function (ev) {
+  document.addEventListener(ev, function (e) { if (e.target && /^f-/.test(e.target.id || '')) updateGiveawayPreview(); });
+});
+document.addEventListener('DOMContentLoaded', updateGiveawayPreview);
+setTimeout(updateGiveawayPreview, 0);
 
 /* ── End giveaway ── */
 async function doEnd(id) {

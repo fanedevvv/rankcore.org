@@ -1,7 +1,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Events/Others/giveaway.js
 // ─────────────────────────────────────────────────────────────────────────────
-const { Events, ButtonBuilder, ButtonStyle, ActionRowBuilder } = require('discord.js');
+const { Events, MessageFlags } = require('discord.js');
+const { E } = require('../../Utils/emojis');
+const GW = E.gw;
 const Giveaway = require('../../Schemas/giveawaySchema');
 const CustomBranding = require('../../Schemas/customBrandingSchema');
 
@@ -10,24 +12,24 @@ module.exports = {
 
   async execute(interaction) {
     if (!interaction.isButton()) return;
-    if (!['giveaway_enter', 'giveaway_entries'].includes(interaction.customId)) return;
-    if (interaction.customId === 'giveaway_entries') return; // disabled, but guard anyway
+    if (!['giveaway_enter', 'giveaway_entries', 'giveaway_ended'].includes(interaction.customId)) return;
+    if (interaction.customId !== 'giveaway_enter') return; // disabled buttons, but guard anyway
 
     // Defer immediately — prevents 3-second Discord timeout on slow DB reads
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     try {
       const giveawayId = interaction.message.id;
       const giveaway = await Giveaway.findOne({ giveawayId });
 
       if (!giveaway) {
-        return interaction.editReply({ content: 'This giveaway no longer exists.' });
+        return interaction.editReply({ content: `${GW.gift} This giveaway no longer exists.` });
       }
       if (giveaway.hasEnded) {
-        return interaction.editReply({ content: 'This giveaway has already ended!' });
+        return interaction.editReply({ content: `${GW.party} This giveaway has already ended!` });
       }
       if (Date.now() > new Date(giveaway.endTime).getTime()) {
-        return interaction.editReply({ content: 'This giveaway has expired. The draw will happen shortly...' });
+        return interaction.editReply({ content: `${GW.timer} Time's up! The winners are being drawn right now…` });
       }
 
       const userId = interaction.user.id;
@@ -44,13 +46,13 @@ module.exports = {
         );
         const newUnique = [...new Set(updated.entrants)].length;
         await refreshEntryButton(interaction, giveaway, newUnique);
-        return interaction.editReply({ content: 'You have been removed from the giveaway.' });
+        return interaction.editReply({ content: `${GW.ticket} You left the giveaway for **${giveaway.prize}**. Press **Enter** again if you change your mind.` });
       }
 
       // Required role check
       if (giveaway.requiredRole && !interaction.member.roles.cache.has(giveaway.requiredRole)) {
         return interaction.editReply({
-          content: 'You need the <@&' + giveaway.requiredRole + '> role to enter this giveaway.',
+          content: `${GW.lock} You need the <@&${giveaway.requiredRole}> role to enter this giveaway.`,
         });
       }
 
@@ -70,10 +72,10 @@ module.exports = {
       await refreshEntryButton(interaction, giveaway, newUnique);
 
       const bonusMsg = entries.length > 1
-        ? ' (**' + entries.length + ' entries** — bonus role applied!)'
+        ? `\n${GW.bonus} Your bonus role gives you **${entries.length} entries**!`
         : '';
       return interaction.editReply({
-        content: 'You have entered the giveaway' + bonusMsg + '! Good luck! <:boost:1567796953599836280>',
+        content: `${GW.gift} You're in the giveaway for **${giveaway.prize}**! Good luck ${GW.party}${bonusMsg}\n-# Press **Enter** again to leave.`,
       });
 
     } catch (err) {
@@ -87,17 +89,8 @@ module.exports = {
 // Routes the edit through the CB bot if the message was sent by it —
 // the main RankCore bot cannot edit messages it doesn't own.
 async function refreshEntryButton(interaction, giveaway, uniqueCount) {
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId('giveaway_enter')
-      .setLabel('Enter Giveaway')
-      .setStyle(ButtonStyle.Success),
-    new ButtonBuilder()
-      .setCustomId('giveaway_entries')
-      .setLabel('Entries: ' + uniqueCount)
-      .setStyle(ButtonStyle.Secondary)
-      .setDisabled(true),
-  );
+  const { buildEntryRow } = require('../../Commands/Giveaway/giveaway');
+  const row = buildEntryRow(uniqueCount);
 
   // If the giveaway was posted by a CB bot, edit via the internal CB API
   // rather than calling message.edit() directly (which would fail).

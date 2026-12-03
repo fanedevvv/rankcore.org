@@ -4,11 +4,26 @@ const path = require('path');
 const ms = require('ms');
 const { isAuth, sendHTMLWithNonce, checkDashboardAccess } = require('../../middleware');
 const Giveaway = require('../../../Schemas/giveawaySchema');
-const { endGiveaway, buildActiveEmbed, buildEntryRow, pickWinners } = require('../../../Commands/Giveaway/giveaway');
-const { EmbedBuilder } = require('discord.js');
+const { endGiveaway, buildActiveEmbed, buildEntryRow, pickWinners, buildWinnerMessage, buildCancelledEmbed } = require('../../../Commands/Giveaway/giveaway');
 const limit = require('../Utils/giveawayRateLimit');
 const { getLimits, limitError } = require('../Utils/limits');
 const { cbSend } = require('../../lib/cbSend');
+const { apiPost } = require('../../lib/botClient');
+
+/** Edit a giveaway message, whichever bot (RankCore or the server's CB bot) sent it. */
+async function editMessage(guildId, channelId, messageId, viaCB, payload) {
+  const body = {
+    ...payload,
+    embeds:     payload.embeds?.map(e => (typeof e.toJSON === 'function' ? e.toJSON() : e)),
+    components: payload.components?.map(c => (typeof c.toJSON === 'function' ? c.toJSON() : c)),
+  };
+  if (viaCB) {
+    const r = await apiPost('/internal/cb/edit', { guildId, channelId, messageId, payload: body }).catch(() => null);
+    if (r?.success) return true;
+  }
+  await apiPost(`/internal/guild/${guildId}/channel/${channelId}/message/${messageId}/edit`, body);
+  return true;
+}
 
 // Fetch a channel via REST (works for both real client and BotClientShim).
 // In standalone mode, client.channels is a stub — prefer going through the guild
@@ -122,14 +137,19 @@ router.post('/api/guild/:id/giveaways', isAuth, checkDashboardAccess('giveaway')
     const { messageId: gaMsgId, viaCB: gaViaCB } = await cbSend(req, guildId, channel, { embeds: [embed], components: [buildEntryRow(0)] });
     const msg = { id: gaMsgId };
 
-    // Guard: shim may return a plain object — don't let a failed .edit()
-    // prevent the DB write below. The giveaway must be saved regardless.
-    if (msg && msg.id) {
+    // Put the giveaway ID in the footer now that we know it. A failed edit must not
+    // prevent the DB write below — the giveaway has to be saved regardless.
+    if (msg.id) {
       try {
-        embed.setFooter({ text: `Giveaway ID: ${msg.id} \u2022 Click the button to enter` });
-        await msg.edit({ embeds: [embed], components: [buildEntryRow(0)] });
+        const withId = buildActiveEmbed({
+          prize: String(prize).trim(), winnerCount: winCount, host: hostObj, endTime,
+          requiredRole: requiredRole ? { id: requiredRole } : null,
+          bonusRole: bonusRole ? { id: bonusRole } : null,
+          bonusEntries: bonusCount, description: description || null, giveawayId: msg.id,
+        });
+        await editMessage(guildId, channel.id || channelId, msg.id, gaViaCB, { embeds: [withId] });
       } catch (editErr) {
-        console.warn('[Dashboard Giveaway] Could not edit footer into message:', editErr.message);
+        console.warn('[Dashboard Giveaway] Could not add the ID to the footer:', editErr.message);
       }
     }
 
@@ -185,14 +205,14 @@ router.patch('/api/guild/:id/giveaways/:giveawayId', isAuth, checkDashboardAcces
         const e = buildActiveEmbed({
           prize:        updated.prize,
           winnerCount:  updated.winners,
-          host:         { id: updated.host, toString: () => `<@${updated.host}>` },
+          host:         updated.host,
+          giveawayId:   msg.id,
           endTime:      updated.endTime,
           requiredRole: updated.requiredRole ? { id: updated.requiredRole } : null,
           bonusRole:    updated.bonusRole    ? { id: updated.bonusRole    } : null,
           bonusEntries: updated.bonusEntries,
           description:  updated.description,
         });
-        e.setFooter({ text: `Giveaway ID: ${msg.id} \u2022 Click the button to enter` });
         await msg.edit({ embeds: [e], components: [buildEntryRow([...new Set(updated.entrants)].length)] });
       } catch (_) {}
     }
@@ -229,11 +249,7 @@ router.post('/api/guild/:id/giveaways/:giveawayId/reroll', isAuth, checkDashboar
 
     const ch = await fetchChannel(req.client, g.channelId, req.params.id);
     if (canSend(ch, req.params.id)) {
-      await cbSend(req, req.params.id, ch, {
-        content:
-          `Giveaway Reroll \u2014 **${g.prize}**\n` +
-          `New winner${winners.length > 1 ? 's' : ''}: ${winners.map(id => `<@${id}>`).join(', ')}`,
-      }).catch(() => {});
+      await cbSend(req, req.params.id, ch, buildWinnerMessage(g, winners, { reroll: true })).catch(() => {});
     }
 
     await Giveaway.updateOne({ giveawayId: req.params.giveawayId }, { winnersChosen: winners });
@@ -256,13 +272,7 @@ router.delete('/api/guild/:id/giveaways/:giveawayId', isAuth, checkDashboardAcce
         try {
           const msg = ch.messages.cache.get(g.messageId) ?? await ch.messages.fetch(g.messageId);
           await msg.edit({
-            embeds: [
-              new EmbedBuilder()
-                .setTitle('Giveaway Cancelled')
-                .setColor('#FF4444')
-                .setDescription('This giveaway was cancelled by an administrator.')
-                .setTimestamp(),
-            ],
+            embeds: [buildCancelledEmbed(g)],
             components: [],
           });
         } catch (_) {}

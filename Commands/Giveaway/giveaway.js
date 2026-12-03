@@ -1,5 +1,7 @@
-// PUT IN: Commands/Giveaway/giveaway.js
-// This is a complete rewrite. Replace your existing file.
+// Commands/Giveaway/giveaway.js
+// /giveaway command + the shared message builders used by the button handler
+// (Events/Others/giveaway.js), the end-of-giveaway poller (src/lib/cronJobs.js)
+// and the dashboard (dashboard/routes/Giveaway/giveaway.js).
 
 const {
   SlashCommandBuilder, EmbedBuilder, ButtonBuilder,
@@ -7,30 +9,114 @@ const {
 } = require('discord.js');
 const ms = require('ms');
 const Giveaway = require('../../Schemas/giveawaySchema');
+const { E, parseEmoji } = require('../../Utils/emojis');
 
-// ── Shared helpers (also exported for cron and dashboard) ─────────────────────
+// ── Look ──────────────────────────────────────────────────────────────────────
+const GW = E.gw;
+const COLORS = { active: '#E05CFF', won: '#F5A524', none: '#4E5058', cancelled: '#ED4245', reroll: '#8B5CF6' };
+const emojiImage = (tag) => {
+  const m = /<a?:\w+:(\d+)>/.exec(tag || '');
+  return m ? `https://cdn.discordapp.com/emojis/${m[1]}.png?size=128` : null;
+};
+const ts = (date, style = 'R') => `<t:${Math.floor(new Date(date).getTime() / 1000)}:${style}>`;
+const mention = (u) => (typeof u === 'string' ? `<@${u}>` : String(u));
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const messageLink = (g) => `https://discord.com/channels/${g.guildId}/${g.channelId}/${g.messageId}`;
 
-function buildEmbed({ prize, winnerCount, host, endTime, requiredRole, bonusRole, bonusEntries, description }) {
-  const lines = [
-    '**Prize:** ' + prize,
-    '**Winners:** ' + winnerCount,
-    '**Hosted by:** ' + host,
-    '**Ends:** <t:' + Math.floor(new Date(endTime) / 1000) + ':R>',
-  ];
-  if (description)  lines.push('\n' + description);
-  if (requiredRole) lines.push('\n**Required Role:** <@&' + requiredRole.id + '>');
-  if (bonusRole)    lines.push('**Bonus:** ' + bonusEntries + 'x entries for <@&' + bonusRole.id + '>');
-  return new EmbedBuilder()
-    .setTitle('GIVEAWAY').setColor('#53FF6C')
-    .setDescription(lines.join('\n'))
+// ── Shared builders (also exported for the poller and the dashboard) ──────────
+
+/** Embed of a running giveaway. */
+function buildEmbed({ prize, winnerCount, host, endTime, requiredRole, bonusRole, bonusEntries, description, giveawayId }) {
+  const lines = [`## ${GW.gift} ${prize}`];
+  if (description) lines.push(description);
+  lines.push(
+    '',
+    `${GW.timer} **Ends** ${ts(endTime, 'R')} · ${ts(endTime, 'f')}`,
+    `${GW.trophy} **${plural(winnerCount, 'winner', 'winners')}**`,
+    `${GW.host} **Hosted by** ${mention(host)}`,
+  );
+  if (requiredRole) lines.push(`${GW.lock} **Required role** <@&${requiredRole.id}>`);
+  if (bonusRole && bonusEntries > 0) lines.push(`${GW.bonus} **Bonus** <@&${bonusRole.id}> gets **+${bonusEntries} ${bonusEntries === 1 ? 'entry' : 'entries'}**`);
+  lines.push('', `-# Press **Enter** to join · press it again to leave`);
+
+  const embed = new EmbedBuilder()
+    .setColor(COLORS.active)
+    .setAuthor({ name: '🎉 GIVEAWAY' })
+    .setDescription(lines.join('\n').slice(0, 4096))
+    .setThumbnail(emojiImage(GW.gift))
+    .setFooter({ text: giveawayId ? `ID ${giveawayId} • Ends` : 'Ends' })
     .setTimestamp(new Date(endTime));
+  return embed;
 }
 
+/** Buttons under a running giveaway: Enter + live participant count. */
 function buildRow(count) {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('giveaway_enter').setLabel('Enter Giveaway').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId('giveaway_entries').setLabel('Entries: ' + count).setStyle(ButtonStyle.Secondary).setDisabled(true),
+    new ButtonBuilder().setCustomId('giveaway_enter').setLabel('Enter').setEmoji(parseEmoji(GW.gift)).setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId('giveaway_entries').setLabel(plural(count, 'participant', 'participants'))
+      .setEmoji(parseEmoji(GW.ticket)).setStyle(ButtonStyle.Secondary).setDisabled(true),
   );
+}
+
+/** Embed that replaces the giveaway once it has been drawn. */
+function buildEndedEmbed(g, winners) {
+  const unique = new Set(g.entrants || []).size;
+  const lines = [
+    `## ${GW.party} Giveaway ended`,
+    `### ${GW.gift} ${g.prize}`,
+    '',
+    winners.length
+      ? `${GW.trophy} **${winners.length === 1 ? 'Winner' : 'Winners'}** ${winners.map(mention).join(', ')}`
+      : `${GW.trophy} **No winner** — nobody entered`,
+    `${GW.host} **Hosted by** ${mention(g.host)}`,
+    `${GW.ticket} **${plural(unique, 'participant', 'participants')}**`,
+  ];
+  return new EmbedBuilder()
+    .setColor(winners.length ? COLORS.won : COLORS.none)
+    .setAuthor({ name: '🎉 GIVEAWAY' })
+    .setDescription(lines.join('\n').slice(0, 4096))
+    .setThumbnail(emojiImage(winners.length ? GW.trophy : GW.gift))
+    .setFooter({ text: `ID ${g.giveawayId} • Ended` })
+    .setTimestamp();
+}
+
+/** Disabled buttons shown on an ended giveaway. */
+function buildEndedRow(count) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('giveaway_ended').setLabel('Giveaway ended').setEmoji(parseEmoji(GW.party)).setStyle(ButtonStyle.Secondary).setDisabled(true),
+    new ButtonBuilder().setCustomId('giveaway_entries').setLabel(plural(count, 'participant', 'participants')).setEmoji(parseEmoji(GW.ticket)).setStyle(ButtonStyle.Secondary).setDisabled(true),
+  );
+}
+
+/** Winner announcement (pings the winners) with a link back to the giveaway. */
+function buildWinnerMessage(g, winners, { reroll = false } = {}) {
+  const who = winners.map(mention).join(', ');
+  const embed = new EmbedBuilder()
+    .setColor(reroll ? COLORS.reroll : COLORS.won)
+    .setDescription([
+      `### ${GW.trophy} ${reroll ? 'New winner' + (winners.length > 1 ? 's' : '') : 'Congratulations!'}`,
+      `${who} won **${g.prize}**!`,
+      `-# ${GW.host} Hosted by ${mention(g.host)}${reroll ? ' • rerolled' : ''} • contact the host to claim your prize`,
+    ].join('\n'))
+    .setThumbnail(emojiImage(GW.party));
+  return {
+    content: `${GW.party} ${who}`,
+    embeds: [embed],
+    components: [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('View giveaway').setEmoji(parseEmoji(GW.gift)).setURL(messageLink(g)),
+    )],
+    allowedMentions: { users: winners },
+  };
+}
+
+/** Embed shown when an admin cancels a running giveaway. */
+function buildCancelledEmbed(g) {
+  return new EmbedBuilder()
+    .setColor(COLORS.cancelled)
+    .setAuthor({ name: '🎉 GIVEAWAY' })
+    .setDescription(`## ${GW.lock} Giveaway cancelled\n### ${GW.gift} ${g.prize}\n\nThis giveaway was cancelled by an administrator.`)
+    .setFooter({ text: `ID ${g.giveawayId} • Cancelled` })
+    .setTimestamp();
 }
 
 function pick(pool, count) {
@@ -65,23 +151,18 @@ async function endGiveaway(giveawayId, client, guildId) {
   const ch = client.channels.cache.get(g.channelId) ||
              await client.channels.fetch(g.channelId).catch(() => null);
 
-  const embed = new EmbedBuilder()
-    .setTitle('GIVEAWAY ENDED').setColor(winners.length ? '#FFD700' : '#888888')
-    .setDescription(winners.length
-      ? '**Prize:** ' + g.prize + '\n**Winners:** ' + winners.map(id => '<@' + id + '>').join(', ') + '\n**Host:** <@' + g.host + '>'
-      : '**Prize:** ' + g.prize + '\n\nNo entrants - no winners drawn.\n**Host:** <@' + g.host + '>')
-    .setFooter({ text: 'ID: ' + giveawayId + ' - ' + [...new Set(g.entrants)].length + ' unique entrants' })
-    .setTimestamp();
-
   if (ch) {
-    try { const msg = ch.messages.cache.get(g.messageId) ?? await ch.messages.fetch(g.messageId); await msg.edit({ embeds: [embed], components: [] }); } catch (_) {}
-    if (winners.length) {
-      await ch.send('Congratulations ' + winners.map(id => '<@' + id + '>').join(', ') + '! You won **' + g.prize + '**!').catch(() => {});
-    }
+    try {
+      const msg = ch.messages.cache.get(g.messageId) ?? await ch.messages.fetch(g.messageId);
+      await msg.edit({ embeds: [buildEndedEmbed(g, winners)], components: [buildEndedRow(new Set(g.entrants).size)] });
+    } catch (_) {}
+    if (winners.length) await ch.send(buildWinnerMessage(g, winners)).catch(() => {});
   }
 
   return { ok: true, winners };
 }
+
+const reply = (interaction, text) => interaction.reply({ content: text, flags: MessageFlags.Ephemeral });
 
 // ── Slash command ─────────────────────────────────────────────────────────────
 
@@ -89,10 +170,10 @@ module.exports = {
   data: new SlashCommandBuilder()
     .setName('giveaway').setDescription('Manage giveaways')
     .addSubcommand(sub => sub.setName('start').setDescription('Start a new giveaway')
-      .addStringOption(o => o.setName('prize').setDescription('Prize').setRequired(true))
+      .addStringOption(o => o.setName('prize').setDescription('Prize').setRequired(true).setMaxLength(200))
       .addIntegerOption(o => o.setName('winners').setDescription('Number of winners').setRequired(true).setMinValue(1).setMaxValue(20))
       .addStringOption(o => o.setName('duration').setDescription('e.g. 30s, 5m, 2h, 1d').setRequired(true))
-      .addStringOption(o => o.setName('description').setDescription('Extra description').setRequired(false))
+      .addStringOption(o => o.setName('description').setDescription('Extra description').setRequired(false).setMaxLength(1000))
       .addRoleOption(o => o.setName('required_role').setDescription('Role required to enter').setRequired(false))
       .addRoleOption(o => o.setName('bonus_role').setDescription('Role with bonus entries').setRequired(false))
       .addIntegerOption(o => o.setName('bonus_entries').setDescription('Bonus entry count').setRequired(false).setMinValue(1).setMaxValue(10))
@@ -104,7 +185,7 @@ module.exports = {
     )
     .addSubcommand(sub => sub.setName('edit').setDescription('Edit an active giveaway')
       .addStringOption(o => o.setName('giveaway_id').setDescription('Message ID').setRequired(true))
-      .addStringOption(o => o.setName('prize').setDescription('New prize').setRequired(false))
+      .addStringOption(o => o.setName('prize').setDescription('New prize').setRequired(false).setMaxLength(200))
       .addIntegerOption(o => o.setName('winners').setDescription('New count').setRequired(false).setMinValue(1).setMaxValue(20))
       .addStringOption(o => o.setName('extend').setDescription('Extend by e.g. 1h').setRequired(false))
     )
@@ -115,7 +196,7 @@ module.exports = {
 
   async execute(interaction, client) {
     if (!interaction.member.permissions.has(PermissionsBitField.Flags.MentionEveryone))
-      return interaction.reply({ content: 'You need Mention Everyone permission.', flags: MessageFlags.Ephemeral });
+      return reply(interaction, `${GW.lock} You need the **Mention Everyone** permission to manage giveaways.`);
 
     const sub = interaction.options.getSubcommand();
     try {
@@ -131,19 +212,18 @@ module.exports = {
         const channel    = interaction.options.getChannel('channel') ?? interaction.channel;
 
         if (bonRole && bonEntries <= 0)
-          return interaction.reply({ content: 'Set bonus_entries > 0 when using a bonus role.', flags: MessageFlags.Ephemeral });
+          return reply(interaction, `${GW.bonus} Set **bonus_entries** above 0 when you pick a bonus role.`);
 
         const timeMs = ms(duration);
         if (!timeMs || timeMs < 5000)
-          return interaction.reply({ content: 'Invalid duration. Min 5s. Examples: 30s, 5m, 2h, 1d.', flags: MessageFlags.Ephemeral });
+          return reply(interaction, `${GW.timer} Invalid duration. Minimum 5s — e.g. \`30s\`, \`5m\`, \`2h\`, \`1d\`.`);
         if (timeMs > ms('30d'))
-          return interaction.reply({ content: 'Max duration is 30 days.', flags: MessageFlags.Ephemeral });
+          return reply(interaction, `${GW.timer} The maximum duration is **30 days**.`);
 
         const endTime = new Date(Date.now() + timeMs);
-        const embed = buildEmbed({ prize, winnerCount: winCount, host: interaction.user, endTime, requiredRole: reqRole, bonusRole: bonRole, bonusEntries: bonEntries, description: desc });
-        const msg = await channel.send({ embeds: [embed], components: [buildRow(0)] });
-        embed.setFooter({ text: 'Giveaway ID: ' + msg.id });
-        await msg.edit({ embeds: [embed] });
+        const args = { prize, winnerCount: winCount, host: interaction.user, endTime, requiredRole: reqRole, bonusRole: bonRole, bonusEntries: bonEntries, description: desc };
+        const msg = await channel.send({ embeds: [buildEmbed(args)], components: [buildRow(0)] });
+        await msg.edit({ embeds: [buildEmbed({ ...args, giveawayId: msg.id })] }).catch(() => {});
 
         await Giveaway.create({
           giveawayId: msg.id, messageId: msg.id, channelId: channel.id,
@@ -153,22 +233,22 @@ module.exports = {
           bonusEntries: bonEntries, hasEnded: false, description: desc, createdVia: 'slash',
         });
 
-        return interaction.reply({ content: 'Giveaway started in ' + channel + '!', flags: MessageFlags.Ephemeral });
+        return reply(interaction, `${GW.party} Giveaway for **${prize}** started in ${channel} — ends ${ts(endTime, 'R')}.`);
       }
 
       if (sub === 'reroll') {
         const id = interaction.options.getString('giveaway_id');
         const g  = await Giveaway.findOne({ giveawayId: id, guildId: interaction.guild.id });
-        if (!g)          return interaction.reply({ content: 'Giveaway not found.', flags: MessageFlags.Ephemeral });
-        if (!g.hasEnded) return interaction.reply({ content: 'Giveaway has not ended yet.', flags: MessageFlags.Ephemeral });
-        if (!g.entrants.length) return interaction.reply({ content: 'No entrants.', flags: MessageFlags.Ephemeral });
+        if (!g)                 return reply(interaction, `${GW.gift} Giveaway not found.`);
+        if (!g.hasEnded)        return reply(interaction, `${GW.timer} This giveaway hasn't ended yet.`);
+        if (!g.entrants.length) return reply(interaction, `${GW.ticket} Nobody entered this giveaway.`);
 
         const count   = interaction.options.getInteger('winners') ?? g.winners;
         const winners = pick(g.entrants, count);
-        const ch      = client.channels.cache.get(g.channelId);
-        if (ch) await ch.send('Reroll - **' + g.prize + '**\nNew winners: ' + winners.map(id => '<@' + id + '>').join(', ')).catch(() => {});
+        const ch      = client.channels.cache.get(g.channelId) || await client.channels.fetch(g.channelId).catch(() => null);
+        if (ch) await ch.send(buildWinnerMessage(g, winners, { reroll: true })).catch(() => {});
         await Giveaway.updateOne({ giveawayId: id }, { winnersChosen: winners });
-        return interaction.reply({ content: 'Rerolled! Winners: ' + winners.map(id => '<@' + id + '>').join(', '), flags: MessageFlags.Ephemeral });
+        return reply(interaction, `${GW.trophy} Rerolled! New winner${winners.length > 1 ? 's' : ''}: ${winners.map(mention).join(', ')}`);
       }
 
       if (sub === 'edit') {
@@ -177,59 +257,66 @@ module.exports = {
         const winners = interaction.options.getInteger('winners');
         const extend  = interaction.options.getString('extend');
         if (!prize && !winners && !extend)
-          return interaction.reply({ content: 'Provide at least one field to edit.', flags: MessageFlags.Ephemeral });
+          return reply(interaction, 'Provide at least one field to edit.');
 
         const g = await Giveaway.findOne({ giveawayId: id, guildId: interaction.guild.id, hasEnded: false });
-        if (!g) return interaction.reply({ content: 'Active giveaway not found.', flags: MessageFlags.Ephemeral });
+        if (!g) return reply(interaction, `${GW.gift} Active giveaway not found.`);
 
         const upd = {};
         if (prize)   upd.prize   = prize;
         if (winners) upd.winners = winners;
         if (extend) {
           const extMs = ms(extend);
-          if (!extMs) return interaction.reply({ content: 'Invalid extension.', flags: MessageFlags.Ephemeral });
+          if (!extMs) return reply(interaction, `${GW.timer} Invalid extension — e.g. \`1h\`.`);
           upd.endTime = new Date(g.endTime.getTime() + extMs);
         }
 
         const updated = await Giveaway.findOneAndUpdate({ giveawayId: id }, upd, { new: true });
-        const ch = client.channels.cache.get(g.channelId);
+        const ch = client.channels.cache.get(g.channelId) || await client.channels.fetch(g.channelId).catch(() => null);
         if (ch) {
           try {
-            const msg  = ch.messages.cache.get(g.messageId) ?? await ch.messages.fetch(g.messageId);
-            const host = { id: updated.host, toString: () => '<@' + updated.host + '>' };
-            const rr   = updated.requiredRole ? { id: updated.requiredRole } : null;
-            const br   = updated.bonusRole    ? { id: updated.bonusRole    } : null;
-            const e    = buildEmbed({ prize: updated.prize, winnerCount: updated.winners, host, endTime: updated.endTime, requiredRole: rr, bonusRole: br, bonusEntries: updated.bonusEntries, description: updated.description });
-            e.setFooter({ text: 'Giveaway ID: ' + msg.id });
-            await msg.edit({ embeds: [e], components: [buildRow([...new Set(updated.entrants)].length)] });
+            const msg = ch.messages.cache.get(g.messageId) ?? await ch.messages.fetch(g.messageId);
+            const e   = buildEmbed({
+              prize: updated.prize, winnerCount: updated.winners, host: updated.host, endTime: updated.endTime,
+              requiredRole: updated.requiredRole ? { id: updated.requiredRole } : null,
+              bonusRole: updated.bonusRole ? { id: updated.bonusRole } : null,
+              bonusEntries: updated.bonusEntries, description: updated.description, giveawayId: msg.id,
+            });
+            await msg.edit({ embeds: [e], components: [buildRow(new Set(updated.entrants).size)] });
           } catch (_) {}
         }
-        return interaction.reply({ content: 'Giveaway updated!', flags: MessageFlags.Ephemeral });
+        return reply(interaction, `${GW.gift} Giveaway updated!`);
       }
 
       if (sub === 'end') {
         const result = await endGiveaway(interaction.options.getString('giveaway_id'), client, interaction.guild.id);
-        if (!result.ok) return interaction.reply({ content: result.error, flags: MessageFlags.Ephemeral });
-        return interaction.reply({ content: 'Giveaway ended!', flags: MessageFlags.Ephemeral });
+        if (!result.ok) return reply(interaction, result.error);
+        return reply(interaction, `${GW.party} Giveaway ended${result.winners.length ? ' — winner' + (result.winners.length > 1 ? 's' : '') + ': ' + result.winners.map(mention).join(', ') : ' — nobody entered'}.`);
       }
 
       if (sub === 'list') {
         const active = await Giveaway.find({ guildId: interaction.guild.id, hasEnded: false }).sort({ endTime: 1 }).limit(10);
-        if (!active.length) return interaction.reply({ content: 'No active giveaways.', flags: MessageFlags.Ephemeral });
-        const embed = new EmbedBuilder().setTitle('Active Giveaways').setColor('#53FF6C')
-          .setDescription(active.map((g, i) => (i + 1) + '. `' + g.giveawayId + '` - **' + g.prize + '** - ends <t:' + Math.floor(new Date(g.endTime) / 1000) + ':R>').join('\n'));
+        if (!active.length) return reply(interaction, `${GW.gift} No active giveaways right now.`);
+        const embed = new EmbedBuilder().setColor(COLORS.active)
+          .setDescription([`## ${GW.gift} Active giveaways`, ...active.map((g) =>
+            `${GW.timer} **${g.prize}** — ends ${ts(g.endTime, 'R')}\n-# ${GW.ticket} ${plural(new Set(g.entrants).size, 'participant', 'participants')} · ID \`${g.giveawayId}\` · [jump](${messageLink(g)})`,
+          )].join('\n'));
         return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
       }
 
     } catch (err) {
       console.error('[Giveaway Command]', err);
       const fn = (interaction.replied || interaction.deferred) ? interaction.followUp.bind(interaction) : interaction.reply.bind(interaction);
-      fn({ content: 'An error occurred.', flags: MessageFlags.Ephemeral });
+      fn({ content: 'An error occurred.', flags: MessageFlags.Ephemeral }).catch(() => {});
     }
   },
 };
 
-module.exports.endGiveaway      = endGiveaway;
-module.exports.buildActiveEmbed = buildEmbed;
-module.exports.buildEntryRow    = buildRow;
-module.exports.pickWinners      = pick;
+module.exports.endGiveaway         = endGiveaway;
+module.exports.buildActiveEmbed    = buildEmbed;
+module.exports.buildEntryRow       = buildRow;
+module.exports.buildEndedEmbed     = buildEndedEmbed;
+module.exports.buildEndedRow       = buildEndedRow;
+module.exports.buildWinnerMessage  = buildWinnerMessage;
+module.exports.buildCancelledEmbed = buildCancelledEmbed;
+module.exports.pickWinners         = pick;

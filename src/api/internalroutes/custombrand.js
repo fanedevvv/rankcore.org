@@ -271,6 +271,40 @@ module.exports = (_client) => {
     }
   });
 
+  // ── Edit a message the CB bot sent (giveaway counters, staff app logs, …) ──
+  router.post('/internal/cb/edit', async (req, res) => {
+    try {
+      const { guildId, channelId, messageId, payload } = req.body || {};
+      if (!guildId || !channelId || !messageId || !payload)
+        return res.status(400).json({ error: 'Missing guildId, channelId, messageId, or payload' });
+
+      const live = cbm.getStatus(guildId);
+      if (live.state !== 'running')
+        return res.status(400).json({ error: 'CB bot is not running for this guild' });
+
+      const corrId = `edit_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      const result = await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('CB edit timed out')), 15_000);
+        function onRestResult({ guildId: gid, restResult, corrId: respId }) {
+          if (gid !== guildId || respId !== corrId) return;
+          clearTimeout(timeout);
+          cbm.removeListener('restResult', onRestResult);
+          resolve(restResult);
+        }
+        cbm.on('restResult', onRestResult);
+        cbm.sendToWorker(guildId, {
+          type: 'REST_PROXY', corrId, method: 'PATCH',
+          route: `/channels/${channelId}/messages/${messageId}`, body: payload,
+        });
+      });
+
+      if (result?.error) return res.status(500).json({ success: false, error: result.error });
+      return res.json({ success: true, messageId: result?.id ?? messageId });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   // ── REST proxy ────────────────────────────────────────────────────────────
   // Routes Discord REST calls through the active CB worker so slash command
   // registrations go to the CB bot's application, not RankCore's application.
