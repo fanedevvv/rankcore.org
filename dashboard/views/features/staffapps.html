@@ -235,6 +235,47 @@ textarea.inp{min-height:72px;resize:vertical;line-height:1.5}
 .feature-box svg{width:15px;height:15px;color:#8B5CF6;flex-shrink:0;margin-top:1px}
 .feature-box p{font-size:11px;color:#6b7280;margin:0;line-height:1.5}
 .feature-box strong{color:#9ca3af}
+
+/* ── Panel design: emoji picker + Discord-style live preview ── */
+.inp-with-btn{display:flex;gap:6px;align-items:stretch}
+.inp-with-btn .inp{flex:1}
+.emo-btn{flex-shrink:0;width:40px;border-radius:10px;border:1px solid rgba(139,92,246,.3);background:rgba(139,92,246,.1);color:#c4b5fd;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;transition:background .15s}
+.emo-btn:hover{background:rgba(139,92,246,.22)}
+.emo-pop{position:fixed;z-index:9999;width:320px;max-height:340px;display:none;flex-direction:column;background:#0c0c1a;border:1px solid rgba(139,92,246,.35);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.6);overflow:hidden}
+.emo-pop.open{display:flex}
+.emo-pop input{margin:10px;width:auto}
+.emo-scroll{overflow-y:auto;padding:0 10px 10px}
+.emo-sec{font-size:10px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.08em;margin:8px 2px 6px}
+.emo-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.emo-grid button{background:none;border:0;border-radius:6px;padding:4px;cursor:pointer;aspect-ratio:1}
+.emo-grid button:hover{background:rgba(139,92,246,.2)}
+.emo-grid img{width:24px;height:24px;object-fit:contain;display:block;margin:auto}
+.emo-empty{font-size:12px;color:#4b5563;padding:6px 2px}
+.ce{display:inline-block!important;width:1.25em;height:1.25em;vertical-align:-.25em;object-fit:contain;margin:0 1px}
+.dc-prev{background:#313338;border-radius:8px;padding:14px 14px 12px;font-family:'gg sans','Noto Sans',system-ui,sans-serif}
+.dc-embed{display:flex;background:#2b2d31;border-radius:4px;overflow:hidden;max-width:520px;border:0!important;margin:0!important;padding:0!important}
+.dc-bar{width:4px;flex-shrink:0}
+.dc-body{padding:10px 14px 14px 12px;flex:1;min-width:0;display:grid;grid-template-columns:1fr auto;gap:0 12px}
+.dc-main{min-width:0}
+.dc-author{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:#f2f3f5;margin:4px 0 6px}
+.dc-author i{width:20px;height:20px;border-radius:50%;background:linear-gradient(135deg,#8B5CF6,#E05CFF);display:inline-block}
+.dc-desc{font-size:13.5px;line-height:1.4;color:#dbdee1;word-wrap:break-word}
+.dc-desc h4{font-size:19px;font-weight:700;color:#f2f3f5;margin:4px 0 6px}
+.dc-desc h5{font-size:15px;font-weight:700;color:#f2f3f5;margin:10px 0 4px}
+.dc-desc .q{border-left:4px solid #4e5058;padding-left:10px;margin:2px 0}
+.dc-desc .mention{background:rgba(88,101,242,.3);color:#c9cdfb;border-radius:3px;padding:0 2px}
+.dc-fields{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.dc-field b{display:block;font-size:12px;color:#f2f3f5;margin-bottom:2px}
+.dc-field span{font-size:13px;color:#dbdee1}
+.dc-thumb{width:80px;height:80px;border-radius:4px;object-fit:cover;margin-top:6px}
+.dc-img{grid-column:1/-1;margin-top:12px;width:100%!important;max-width:400px!important;height:auto;border-radius:4px;max-height:300px;object-fit:cover}
+.dc-foot{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-size:11.5px;color:#b5bac1;margin-top:10px}
+.dc-btns{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.dc-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:4px;font-size:13.5px;font-weight:500;color:#fff}
+.dc-btn.primary{background:#5865f2}.dc-btn.success{background:#248046}.dc-btn.secondary{background:#4e5058}.dc-btn.danger{background:#da373c}
+.dc-btn.link{background:#4e5058}
+.design-grid-3{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:720px){.design-grid-3{grid-template-columns:1fr 1fr 1fr}}
 </style>
 <style>
 /* Panel list items */
@@ -562,6 +603,12 @@ textarea.inp{min-height:72px;resize:vertical;line-height:1.5}
 </main>
 </div>
 
+<!-- EMOJI PICKER -->
+<div class="emo-pop" id="emojiPop">
+  <input class="inp" id="emojiSearch" placeholder="Search emojis…" oninput="renderEmojiPicker()">
+  <div class="emo-scroll" id="emojiList"></div>
+</div>
+
 <!-- PANEL MODAL -->
 <div id="panelModal" class="modal-bg" onclick="if(event.target===this)closePanelModal()">
   <div class="modal-box">
@@ -572,9 +619,9 @@ textarea.inp{min-height:72px;resize:vertical;line-height:1.5}
     <div class="stack-sm" id="pmBody">
       <div class="grid-2">
         <div><label class="field-label">Panel Name *</label><input class="inp" id="pName" placeholder="e.g. Moderator" maxlength="50"></div>
-        <div><label class="field-label">Emoji</label><input class="inp" id="pEmoji" placeholder="📋" maxlength="8"></div>
+        <div><label class="field-label">Emoji</label><div class="inp-with-btn"><input class="inp" id="pEmoji" placeholder="📋" maxlength="64"><button type="button" class="emo-btn" title="Pick a server or bot emoji" onclick="openEmojiPicker('pEmoji', this)">😀</button></div><div class="field-hint">Normal or custom emoji (server / bot)</div></div>
       </div>
-      <div><label class="field-label">Description</label><textarea class="inp" id="pDesc" rows="2" placeholder="What does this role involve?" maxlength="500"></textarea></div>
+      <div><label class="field-label">Description</label><div class="inp-with-btn"><textarea class="inp" id="pDesc" rows="3" placeholder="What does this role involve? Custom emojis work too." maxlength="500"></textarea><button type="button" class="emo-btn" title="Insert an emoji" onclick="openEmojiPicker('pDesc', this)">😀</button></div></div>
       <div class="grid-2">
         <div><label class="field-label">Panel Channel</label><div class="sel-wrap"><select class="inp" id="pPanelCh"><option value="">— Select —</option></select></div><div class="field-hint">Button posted here</div></div>
         <div><label class="field-label">Submission Channel</label><div class="sel-wrap"><select class="inp" id="pSubmitCh"><option value="">— Select —</option></select></div><div class="field-hint">Completed apps sent here</div></div>
@@ -590,6 +637,34 @@ textarea.inp{min-height:72px;resize:vertical;line-height:1.5}
       <div class="grid-2">
         <div><label class="field-label">Ping Role</label><div class="sel-wrap"><select class="inp" id="pPingRole"><option value="">None</option></select></div></div>
         <div><label class="field-label">Cooldown (hours)</label><input class="inp" type="number" id="pCooldown" value="0" min="0" max="720"></div>
+      </div>
+      <div class="divider"></div>
+      <!-- Panel design -->
+      <div>
+        <label class="field-label" style="font-size:11px;color:#c4b5fd">Panel Design <span class="badge-new">New</span></label>
+        <div class="field-hint" style="margin:0 0 10px">How the application panel looks when it's posted in the channel.</div>
+      </div>
+      <div class="grid-2">
+        <div><label class="field-label">Embed Title</label><div class="inp-with-btn"><input class="inp" id="pEmbedTitle" placeholder="Moderator Application" maxlength="200"><button type="button" class="emo-btn" title="Insert an emoji" onclick="openEmojiPicker('pEmbedTitle', this)">😀</button></div></div>
+        <div><label class="field-label">Footer</label><div class="inp-with-btn"><input class="inp" id="pEmbedFooter" placeholder="Your server • Good luck!" maxlength="200"><button type="button" class="emo-btn" title="Insert an emoji" onclick="openEmojiPicker('pEmbedFooter', this)">😀</button></div><div class="field-hint">Footers show unicode emojis only (Discord limit)</div></div>
+      </div>
+      <div class="grid-2">
+        <div><label class="field-label">Banner Image URL</label><input class="inp" id="pEmbedImage" placeholder="https://…/banner.png" maxlength="500"><div class="field-hint">Big picture at the bottom of the embed</div></div>
+        <div><label class="field-label">Thumbnail</label>
+          <div class="inp-with-btn">
+            <div class="sel-wrap" style="flex:0 0 46%"><select class="inp" id="pThumbMode"><option value="server">Server icon</option><option value="custom">Custom image</option><option value="none">None</option></select></div>
+            <input class="inp" id="pThumbUrl" placeholder="https://…/logo.png" maxlength="500">
+          </div>
+        </div>
+      </div>
+      <div class="design-grid-3">
+        <div><label class="field-label">Color</label><input class="inp" type="color" id="pEmbedColor" value="#6C53FF" style="height:42px;padding:4px 6px;cursor:pointer"></div>
+        <div><label class="field-label">Button Text</label><input class="inp" id="pBtnLabel" placeholder="Apply Now" maxlength="80"></div>
+        <div><label class="field-label">Button Color</label><div class="sel-wrap"><select class="inp" id="pBtnStyle"><option value="primary">Blurple</option><option value="success">Green</option><option value="secondary">Grey</option><option value="danger">Red</option></select></div></div>
+      </div>
+      <div>
+        <label class="field-label">Live Preview</label>
+        <div class="dc-prev" id="panelPreview"></div>
       </div>
       <div class="divider"></div>
       <div class="tog-row">
@@ -711,6 +786,165 @@ function fetchTierLimit() {
 }
 
 /* ── Panel modal open / close ────────────────────────────────────────────── */
+// ── Panel design: emoji helpers, picker and live preview ─────────────────────
+var CUSTOM_EMOJI_RX = /<(a?):(\w{2,32}):(\d{17,20})>/g;
+function emojiImg(animated, name, id) {
+  return '<img class="ce" alt=":' + name + ':" src="https://cdn.discordapp.com/emojis/' + id + '.' + (animated ? 'gif' : 'png') + '?size=48">';
+}
+/** Escapes text and shows custom emoji tags as images (for innerHTML). */
+function emojiHTML(str) {
+  return escapeHtml(str || '').replace(/&lt;(a?):(\w{2,32}):(\d{17,20})&gt;/g, function (_, a, n, id) { return emojiImg(a, n, id); });
+}
+/** Plain-text version for places that can't show images (e.g. <option>). */
+function emojiText(str) { return String(str || '').replace(CUSTOM_EMOJI_RX, ''); }
+
+function setDesignFields(p) {
+  var v = function (id, val) { var el = document.getElementById(id); if (el) el.value = val; };
+  v('pEmbedTitle',  p.embedTitle  || '');
+  v('pEmbedFooter', p.embedFooter || '');
+  v('pEmbedImage',  p.embedImage  || '');
+  v('pEmbedColor',  /^#[0-9a-f]{6}$/i.test(p.embedColor || '') ? p.embedColor : '#6C53FF');
+  v('pBtnLabel',    p.buttonLabel || '');
+  v('pBtnStyle',    p.buttonStyle || 'primary');
+  var t = p.embedThumbnail || '';
+  v('pThumbMode', t === 'none' ? 'none' : (t ? 'custom' : 'server'));
+  v('pThumbUrl', t && t !== 'none' ? t : '');
+  syncThumbInput();
+}
+function getDesignFields() {
+  var val = function (id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
+  var mode = val('pThumbMode');
+  return {
+    embedTitle:     val('pEmbedTitle'),
+    embedFooter:    val('pEmbedFooter'),
+    embedImage:     val('pEmbedImage'),
+    embedColor:     val('pEmbedColor') || '#6C53FF',
+    embedThumbnail: mode === 'none' ? 'none' : (mode === 'custom' ? val('pThumbUrl') : ''),
+    buttonLabel:    val('pBtnLabel'),
+    buttonStyle:    val('pBtnStyle') || 'primary',
+  };
+}
+function syncThumbInput() {
+  var mode = document.getElementById('pThumbMode'), url = document.getElementById('pThumbUrl');
+  if (mode && url) url.style.display = mode.value === 'custom' ? '' : 'none';
+}
+
+var emojiData = null, emojiTargetId = null;
+function loadEmojiData() {
+  if (emojiData) return Promise.resolve(emojiData);
+  return fetch('/api/guild/' + guildId + '/staffapps/emojis').then(function (r) { return r.json(); })
+    .then(function (d) { emojiData = { server: d.server || [], bot: d.bot || [] }; return emojiData; })
+    .catch(function () { return { server: [], bot: [] }; });
+}
+function openEmojiPicker(targetId, btn) {
+  emojiTargetId = targetId;
+  var pop = document.getElementById('emojiPop');
+  var r = btn.getBoundingClientRect();
+  var top = r.bottom + 6, left = Math.min(r.right - 320, window.innerWidth - 330);
+  if (top + 350 > window.innerHeight) top = Math.max(8, r.top - 350);
+  pop.style.top = top + 'px'; pop.style.left = Math.max(8, left) + 'px';
+  pop.classList.add('open');
+  document.getElementById('emojiSearch').value = '';
+  document.getElementById('emojiList').innerHTML = '<div class="emo-empty">Loading…</div>';
+  loadEmojiData().then(renderEmojiPicker);
+  setTimeout(function () { document.getElementById('emojiSearch').focus(); }, 30);
+}
+function renderEmojiPicker() {
+  if (!emojiData) return;
+  var q = document.getElementById('emojiSearch').value.trim().toLowerCase();
+  var section = function (title, list) {
+    var items = list.filter(function (e) { return !q || e.name.toLowerCase().indexOf(q) !== -1; });
+    var html = '<div class="emo-sec">' + title + ' (' + items.length + ')</div>';
+    if (!items.length) return html + '<div class="emo-empty">No emojis' + (q ? ' match' : '') + '</div>';
+    return html + '<div class="emo-grid">' + items.map(function (e) {
+      return '<button type="button" title=":' + escapeHtml(e.name) + ':" data-tag="' + escapeHtml(e.tag) + '"><img loading="lazy" src="' + escapeHtml(e.url) + '" alt=""></button>';
+    }).join('') + '</div>';
+  };
+  document.getElementById('emojiList').innerHTML = section('This server', emojiData.server) + section('RankCore emojis', emojiData.bot);
+}
+function insertEmoji(tag) {
+  var el = document.getElementById(emojiTargetId);
+  if (!el) return;
+  if (emojiTargetId === 'pEmoji') {
+    el.value = tag;
+  } else {
+    var a = el.selectionStart != null ? el.selectionStart : el.value.length, b = el.selectionEnd != null ? el.selectionEnd : a;
+    el.value = el.value.slice(0, a) + tag + el.value.slice(b);
+    el.selectionStart = el.selectionEnd = a + tag.length;
+  }
+  el.focus();
+  document.getElementById('emojiPop').classList.remove('open');
+  updatePanelPreview();
+}
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('#emojiList button[data-tag]');
+  if (b) { insertEmoji(b.getAttribute('data-tag')); return; }
+  var pop = document.getElementById('emojiPop');
+  if (pop && pop.classList.contains('open') && !e.target.closest('#emojiPop') && !e.target.closest('.emo-btn')) pop.classList.remove('open');
+});
+
+/** Discord-like markdown for the preview: headings, quotes, bold, role mentions, custom emojis. */
+function dcMarkdown(text) {
+  return emojiHTML(text).split('\n').map(function (line) {
+    line = line.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/&lt;@&amp;(\d+)&gt;/g, '<span class="mention">@role</span>');
+    if (/^## /.test(line))  return '<h4>' + line.slice(3) + '</h4>';
+    if (/^### /.test(line)) return '<h5>' + line.slice(4) + '</h5>';
+    if (/^&gt; /.test(line)) return '<div class="q">' + line.slice(5) + '</div>';
+    return line ? '<div>' + line + '</div>' : '<div style="height:8px"></div>';
+  }).join('');
+}
+function updatePanelPreview() {
+  var box = document.getElementById('panelPreview');
+  if (!box) return;
+  var d = getDesignFields();
+  var name  = document.getElementById('pName').value.trim() || 'Moderator';
+  var emoji = document.getElementById('pEmoji').value.trim() || '📋';
+  var desc  = document.getElementById('pDesc').value.trim() || ('Want to join the **' + name + '** team? Apply below and tell us about yourself.');
+  var qCount = document.querySelectorAll('#qList [id^="optQ_text_"]').length;
+  var dmMode = document.getElementById('pDmMode').checked;
+  var dmRes  = document.getElementById('pDmAccept').checked || document.getElementById('pDmDeny').checked;
+  var cd     = parseInt(document.getElementById('pCooldown').value) || 0;
+  var req    = document.getElementById('pReqRole').value;
+  var open   = document.getElementById('pEnabled').checked;
+  var btn    = d.buttonLabel || 'Apply Now';
+  var num = function (i) {
+    var e = emojiData && emojiData.bot.find(function (x) { return x.name === 'num' + (i + 1); });
+    return e ? e.tag : '**' + (i + 1) + '.**';
+  };
+  var text = [
+    '## ' + emoji + ' ' + (d.embedTitle || name + ' Application'),
+    desc, '', '### How to apply',
+    '> ' + num(0) + ' Press **' + btn + '** below',
+    '> ' + num(1) + ' Answer **' + qCount + ' question' + (qCount === 1 ? '' : 's') + '**' + (dmMode ? ' in your DMs' : ''),
+    '> ' + num(2) + ' Staff reviews your application' + (dmRes ? ' and you get the result in DM' : ''),
+  ].join('\n');
+  var thumb = d.embedThumbnail === 'none' ? '' : (d.embedThumbnail || 'server');
+  var thumbHtml = thumb === 'server'
+    ? '<div class="dc-thumb" style="background:linear-gradient(135deg,#8B5CF6,#E05CFF)"></div>'
+    : (thumb ? '<img class="dc-thumb" src="' + escapeHtml(thumb) + '" alt="" onerror="this.style.opacity=.2">' : '');
+  var btnEmoji = /^<a?:\w+:\d+>$/.test(emoji) ? emojiHTML(emoji) : escapeHtml(emoji);
+  box.innerHTML =
+    '<div class="dc-embed"><div class="dc-bar" style="background:' + escapeHtml(d.embedColor) + '"></div><div class="dc-body">' +
+      '<div class="dc-main">' +
+        '<div class="dc-author"><i></i>Your Server • Staff Applications</div>' +
+        '<div class="dc-desc">' + dcMarkdown(text) + '</div>' +
+        '<div class="dc-fields">' +
+          '<div class="dc-field"><b>Who can apply</b><span>' + (req ? '<span class="mention" style="background:rgba(88,101,242,.3);color:#c9cdfb;border-radius:3px;padding:0 2px">@role</span>' : 'Everyone') + '</span></div>' +
+          '<div class="dc-field"><b>Cooldown</b><span>' + (cd > 0 ? cd + 'h between tries' : 'None') + '</span></div>' +
+          '<div class="dc-field"><b>Status</b><span>' + (open ? '🟢 Open' : '🔴 Closed') + '</span></div>' +
+        '</div>' +
+      '</div>' + thumbHtml +
+      (d.embedImage ? '<img class="dc-img" src="' + escapeHtml(d.embedImage) + '" alt="" onerror="this.style.display=\'none\'">' : '') +
+      '<div class="dc-foot">' + escapeHtml(d.embedFooter || 'Your Server • Good luck!') + ' • Today</div>' +
+    '</div></div>' +
+    '<div class="dc-btns"><span class="dc-btn ' + escapeHtml(d.buttonStyle) + '">' + btnEmoji + ' ' + escapeHtml(btn) + '</span><span class="dc-btn link">Apply on the web ↗</span></div>';
+}
+document.addEventListener('input', function (e) { if (e.target.closest && e.target.closest('#panelModal')) updatePanelPreview(); });
+document.addEventListener('change', function (e) {
+  if (e.target.id === 'pThumbMode') syncThumbInput();
+  if (e.target.closest && e.target.closest('#panelModal')) updatePanelPreview();
+});
+
 function openPanelModal(panel) {
   editingPanel = panel || null;
   qCount = 0;
@@ -726,6 +960,7 @@ function openPanelModal(panel) {
     var el = document.getElementById(id); if (el) el.checked = true;
   });
   var diff = document.getElementById('pDiff'); if (diff) diff.checked = false;
+  setDesignFields(panel || {});
 
   if (panel) {
     document.getElementById('pName').value  = panel.name        || '';
@@ -764,6 +999,7 @@ function openPanelModal(panel) {
   }
 
   document.getElementById('panelModal').classList.add('open');
+  updatePanelPreview();
 }
 function closePanelModal() { document.getElementById('panelModal').classList.remove('open'); }
 
@@ -876,6 +1112,7 @@ function savePanel() {
     enabled:    document.getElementById('pEnabled').checked,
     questions:  questions,
   };
+  Object.assign(body, getDesignFields());
 
   var saveBtn = document.getElementById('pmSaveBtn');
   saveBtn.textContent = 'Saving…'; saveBtn.disabled = true;
@@ -933,7 +1170,7 @@ function loadPanels() {
         sel.innerHTML = '<option value="">— Select a panel —</option>';
         panels.forEach(p => {
           var o = document.createElement('option');
-          o.value = p.panelId; o.textContent = (p.emoji || '📋') + ' ' + p.name;
+          o.value = p.panelId; o.textContent = (emojiText(p.emoji).trim() || '📋') + ' ' + p.name;
           sel.appendChild(o);
         });
         // Restore selection if still valid
@@ -982,7 +1219,7 @@ function renderPanelDetail(p) {
   var setText = function(id, v) { var el = document.getElementById(id); if (el) el.textContent = v || '—'; };
   var setHTML = function(id, v) { var el = document.getElementById(id); if (el) el.innerHTML = v; };
 
-  setText('dv-name', (p.emoji || '📋') + ' ' + (p.name || 'Unnamed'));
+  var dvName = document.getElementById('dv-name'); if (dvName) dvName.innerHTML = emojiHTML(p.emoji || '📋') + ' ' + escapeHtml(p.name || 'Unnamed');
   setText('dv-qcount', (p.questions ? p.questions.length : 0) + ' q');
   setText('dv-cooldown', p.cooldownHours ? p.cooldownHours + 'h' : 'None');
   setText('dv-desc', p.description || 'No description set.');
@@ -1096,7 +1333,7 @@ function openDropdownModal() {
       var row = document.createElement('label');
       row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:9px 12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:10px;cursor:pointer;';
       row.innerHTML = '<input type="checkbox" data-pid="' + p.panelId + '" style="accent-color:#8B5CF6;width:14px;height:14px;flex-shrink:0">' +
-        '<span style="font-size:13px;font-weight:600">' + (p.emoji || '📋') + ' ' + p.name + '</span>';
+        '<span style="font-size:13px;font-weight:600">' + emojiHTML(p.emoji || '📋') + ' ' + escapeHtml(p.name) + '</span>';
       list.appendChild(row);
     });
     if (!panels.length) list.innerHTML = '<div class="empty-small">No panels yet.</div>';
@@ -1231,7 +1468,7 @@ function viewSub(id) {
         '<div>' +
           '<div style="font-size:16px;font-weight:800;color:#fff;margin-bottom:4px">' + escapeHtml(sub.userTag || sub.userId || '—') + '</div>' +
           '<div style="font-size:11px;color:#6b7280">' +
-            escapeHtml((panel.emoji || '📋') + ' ' + (panel.name || sub.panelId)) +
+            emojiHTML(panel.emoji || '📋') + ' ' + escapeHtml(panel.name || sub.panelId) +
             ' &nbsp;·&nbsp; ' +
             (sub.createdAt ? new Date(sub.createdAt).toLocaleString() : '—') +
           '</div>' +

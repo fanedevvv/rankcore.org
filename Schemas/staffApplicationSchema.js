@@ -40,6 +40,10 @@ const StaffApplicationSchema = new Schema({
   embedColor:   { type: String, default: "#6C53FF" },
   embedTitle:   { type: String, default: "" },             // defaults to `${name} Application`
   embedFooter:  { type: String, default: "" },
+  embedImage:     { type: String, default: "" },         // big banner image at the bottom (https URL)
+  embedThumbnail: { type: String, default: "" },         // "" = server icon, "none" = no thumbnail, or an https URL
+  buttonLabel:    { type: String, default: "" },         // defaults to "Apply Now"
+  buttonStyle:    { type: String, default: "primary" },  // primary | success | secondary | danger
 
   // Behaviour
   enabled:      { type: Boolean, default: true },

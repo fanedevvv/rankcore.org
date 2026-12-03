@@ -53,37 +53,103 @@ async function fetchChannel(req, guildId, channelId) {
   }
 }
 
-/** Build the panel embed posted to the panel channel. */
-function buildPanelEmbed(panel) {
+// ── Panel design ──────────────────────────────────────────────────────────────
+const BUTTON_STYLES = { primary: ButtonStyle.Primary, success: ButtonStyle.Success, secondary: ButtonStyle.Secondary, danger: ButtonStyle.Danger };
+const CUSTOM_EMOJI_RE = /^<a?:\w{2,32}:\d{17,20}>$/;
+const DASH_URL = (process.env.DASHBOARD_URL || "https://dash.rankcore.org").replace(/\/+$/, "");
+
+/** Keeps only a usable https image URL ("" when empty/invalid). */
+function cleanImageUrl(v) {
+  const s = String(v || "").trim();
+  return /^https?:\/\/\S{3,490}$/i.test(s) ? s : "";
+}
+
+/** Emoji field: a unicode emoji (short) or one custom emoji tag. */
+function cleanEmoji(v) {
+  const s = String(v || "").trim();
+  if (!s) return "📋";
+  if (CUSTOM_EMOJI_RE.test(s)) return s;
+  return s.startsWith("<") ? "📋" : s.slice(0, 16);
+}
+
+/** Normalises the design fields sent by the dashboard (create + update). */
+function cleanDesign(body) {
+  const out = {};
+  if (body.emoji !== undefined)          out.emoji = cleanEmoji(body.emoji);
+  if (body.embedColor !== undefined)     out.embedColor = /^#[0-9a-f]{6}$/i.test(body.embedColor || "") ? body.embedColor : "#6C53FF";
+  if (body.embedTitle !== undefined)     out.embedTitle = String(body.embedTitle || "").slice(0, 200);
+  if (body.embedFooter !== undefined)    out.embedFooter = String(body.embedFooter || "").slice(0, 200);
+  if (body.embedImage !== undefined)     out.embedImage = cleanImageUrl(body.embedImage);
+  if (body.embedThumbnail !== undefined) out.embedThumbnail = body.embedThumbnail === "none" ? "none" : cleanImageUrl(body.embedThumbnail);
+  if (body.buttonLabel !== undefined)    out.buttonLabel = String(body.buttonLabel || "").slice(0, 80);
+  if (body.buttonStyle !== undefined)    out.buttonStyle = BUTTON_STYLES[body.buttonStyle] ? body.buttonStyle : "primary";
+  return out;
+}
+
+/**
+ * Build the panel embed posted to the panel channel.
+ * Custom emojis don't render in embed titles, so the heading lives in the description.
+ * `guild` (optional) adds the server name/icon to the author, thumbnail and footer.
+ */
+function buildPanelEmbed(panel, guild = null) {
+  const icon  = guild?.iconURL?.({ size: 256 }) || null;
+  const emoji = panel.emoji || "📋";
+  const title = panel.embedTitle || `${panel.name} Application`;
+  const qCount = panel.questions?.length || 0;
+  const { E } = require("../../../Utils/emojis");
+  const n = (i) => E.num?.[i] || `**${i + 1}.**`;
+
+  const steps = [
+    `> ${n(0)} Press **${panel.buttonLabel || "Apply Now"}** below`,
+    `> ${n(1)} Answer **${qCount} question${qCount === 1 ? "" : "s"}**${panel.dmMode ? " in your DMs" : ""}`,
+    `> ${n(2)} Staff reviews your application${panel.dmOnAccept || panel.dmOnDeny ? " and you get the result in DM" : ""}`,
+  ];
+
+  const description = [
+    `## ${emoji} ${title}`,
+    panel.description || `Want to join the **${panel.name}** team? Apply below and tell us about yourself.`,
+    "",
+    "### How to apply",
+    ...steps,
+  ].join("\n");
+
   const embed = new EmbedBuilder()
     .setColor(panel.embedColor || "#6C53FF")
-    .setTitle(panel.embedTitle || `${panel.emoji || "📋"} ${panel.name} Application`)
-    .setDescription(
-      panel.description ||
-      `Click the button below to apply for **${panel.name}**.\nMake sure you meet all requirements before applying.`
+    .setDescription(description.slice(0, 4096))
+    .addFields(
+      { name: "Who can apply", value: panel.requiredRoleId ? `<@&${panel.requiredRoleId}>` : "Everyone", inline: true },
+      { name: "Cooldown", value: panel.cooldownHours > 0 ? `${panel.cooldownHours}h between tries` : "None", inline: true },
+      { name: "Status", value: panel.enabled === false ? "🔴 Closed" : "🟢 Open", inline: true },
     )
     .setTimestamp();
 
-  if (panel.embedFooter) embed.setFooter({ text: panel.embedFooter });
-  if (panel.requiredRoleId) {
-    embed.addFields({ name: "Required Role", value: `<@&${panel.requiredRoleId}>`, inline: true });
-  }
-  if (panel.cooldownHours > 0) {
-    embed.addFields({ name: "Cooldown", value: `${panel.cooldownHours}h between applications`, inline: true });
-  }
+  if (guild?.name) embed.setAuthor({ name: `${guild.name} • Staff Applications`, iconURL: icon || undefined });
+
+  const thumb = panel.embedThumbnail === "none" ? null : (panel.embedThumbnail || icon);
+  if (thumb) embed.setThumbnail(thumb);
+  if (panel.embedImage) embed.setImage(panel.embedImage);
+
+  const footer = panel.embedFooter || (guild?.name ? `${guild.name} • Good luck!` : "");
+  if (footer) embed.setFooter({ text: footer.slice(0, 2048), iconURL: icon || undefined });
 
   return embed;
 }
 
-/** Build the apply button row. */
-function buildPanelRow(panelId, label, emoji) {
-  return new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`staffapp_apply:${panelId}`)
-      .setLabel(label || "Apply Now")
-      .setStyle(ButtonStyle.Primary)
-      .setEmoji(typeof emoji === "string" && emoji.startsWith("<") ? parseEmoji(emoji) : (emoji || "📋")),
-  );
+/** Build the apply button row: the apply button plus a link to the web form. */
+function buildPanelRow(panel, guildId) {
+  const emoji = panel.emoji;
+  const apply = new ButtonBuilder()
+    .setCustomId(`staffapp_apply:${panel.panelId}`)
+    .setLabel((panel.buttonLabel || "Apply Now").slice(0, 80))
+    .setStyle(BUTTON_STYLES[panel.buttonStyle] || ButtonStyle.Primary);
+  if (emoji) apply.setEmoji(CUSTOM_EMOJI_RE.test(emoji) ? parseEmoji(emoji) : emoji);
+
+  const web = new ButtonBuilder()
+    .setStyle(ButtonStyle.Link)
+    .setLabel("Apply on the web")
+    .setURL(`${DASH_URL}/apply/${guildId}/${panel.panelId}`);
+
+  return new ActionRowBuilder().addComponents(apply, web);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -383,16 +449,20 @@ router.post("/api/guild/:id/staffapps", isAuth, checkDashboardAccess('moderation
       panelId:          nanoid(10),
       name:             name.trim().slice(0, 50),
       description:      String(description || "").slice(0, 500),
-      emoji:            String(emoji || "📋").slice(0, 8),
+      emoji:            cleanEmoji(emoji),
       panelChannelId:   panelChannelId || null,
       logChannelId:     logChannelId   || null,
       resultsChannelId: resultsChannelId || null,
       staffRoleId:      staffRoleId    || null,
       requiredRoleId:   requiredRoleId || null,
       pingRoleId:       pingRoleId     || null,
-      embedColor:       embedColor     || "#6C53FF",
-      embedTitle:       String(embedTitle || "").slice(0, 100),
-      embedFooter:      String(embedFooter || "").slice(0, 100),
+      embedColor:       /^#[0-9a-f]{6}$/i.test(embedColor || "") ? embedColor : "#6C53FF",
+      embedTitle:       String(embedTitle || "").slice(0, 200),
+      embedFooter:      String(embedFooter || "").slice(0, 200),
+      embedImage:       cleanImageUrl(req.body.embedImage),
+      embedThumbnail:   req.body.embedThumbnail === "none" ? "none" : cleanImageUrl(req.body.embedThumbnail),
+      buttonLabel:      String(req.body.buttonLabel || "").slice(0, 80),
+      buttonStyle:      BUTTON_STYLES[req.body.buttonStyle] ? req.body.buttonStyle : "primary",
       enabled:          enabled !== false,
       dmOnAccept:       dmOnAccept !== false,
       dmOnDeny:         dmOnDeny !== false,
@@ -416,6 +486,16 @@ router.post("/api/guild/:id/staffapps", isAuth, checkDashboardAccess('moderation
 // NOTE: Must be before /:pid routes — Express would otherwise capture the
 // literal segment "submissions" as a panel ID and return 404 Panel not found.
 // ─────────────────────────────────────────────────────────────────────────────
+// Custom emojis for the panel emoji picker: this server's emojis + the bot's own
+router.get("/api/guild/:id/staffapps/emojis", isAuth, checkDashboardAccess('moderation'), async (req, res) => {
+  try {
+    const { apiGet } = require("../../lib/botClient");
+    res.json(await apiGet(`/internal/guild/${req.params.id}/emojis`));
+  } catch (e) {
+    res.status(503).json({ server: [], bot: [], error: "Bot is offline — emojis unavailable." });
+  }
+});
+
 router.get("/api/guild/:id/staffapps/submissions", isAuth, checkDashboardAccess('moderation'), async (req, res) => {
   try {
     const { status, limit = 50, skip = 0 } = req.query;
@@ -470,7 +550,7 @@ router.post("/api/guild/:id/staffapps/post-dropdown", isAuth, checkDashboardAcce
             .setLabel(p.name.slice(0, 100))
             .setValue(p.panelId)
             .setDescription((p.description || `Apply for ${p.name}`).slice(0, 100))
-            .setEmoji(p.emoji && !p.emoji.startsWith("<") ? p.emoji : "📋")
+            .setEmoji(p.emoji ? (CUSTOM_EMOJI_RE.test(p.emoji) ? parseEmoji(p.emoji) : p.emoji) : "📋")
         )
       );
 
@@ -525,6 +605,7 @@ router.patch("/api/guild/:id/staffapps/:pid", isAuth, checkDashboardAccess('mode
       "panelChannelId", "logChannelId", "resultsChannelId",
       "staffRoleId", "requiredRoleId", "pingRoleId",
       "embedColor", "embedTitle", "embedFooter",
+      "embedImage", "embedThumbnail", "buttonLabel", "buttonStyle",
       "enabled", "dmMode", "dmOnAccept", "dmOnDeny", "cooldownHours", "autoCloseOnAccept",
       "blacklistedRoleIds", "deniedRoleId", "deniedRoleDurationHours",
       "questions",
@@ -551,6 +632,7 @@ router.patch("/api/guild/:id/staffapps/:pid", isAuth, checkDashboardAccess('mode
     for (const key of allowed) {
       if (req.body[key] !== undefined) panel[key] = req.body[key];
     }
+    Object.assign(panel, cleanDesign(req.body));
 
     if (req.body.questions !== undefined) {
       // Enforce premium tier question limit
@@ -607,8 +689,9 @@ router.post("/api/guild/:id/staffapps/:pid/post", isAuth, checkDashboardAccess('
     const channel = await fetchChannel(req, guildId, panel.panelChannelId);
     if (!channel) return res.status(400).json({ error: "Panel channel not found or bot lacks access." });
 
-    const embed = buildPanelEmbed(panel);
-    const row   = buildPanelRow(panel.panelId, `Apply for ${panel.name}`, panel.emoji);
+    const guild = await req.client?.guilds?.fetch?.(guildId).catch(() => null);
+    const embed = buildPanelEmbed(panel, guild);
+    const row   = buildPanelRow(panel, guildId);
 
     const { messageId, viaCB } = await cbSend(req, guildId, channel, {
       embeds:     [embed.toJSON()],

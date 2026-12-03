@@ -89,6 +89,7 @@ module.exports = (client) => {
   app.use(require('./internalroutes/health')(client));
   app.use(require('./internalroutes/stafflist')(client));
   app.use(require('./internalroutes/jtc')(client));
+  app.use(require('./internalroutes/emojis')(client));
 
   // 404 fallback
   app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
