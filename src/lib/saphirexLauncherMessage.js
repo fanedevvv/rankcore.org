@@ -19,7 +19,7 @@ let running = false;
 function describe(version, sizeMb) {
   return [
     '## <:games:1567801369900089405> Saphirex Launcher',
-    'Intră pe **rpg.saphirex.ro** direct din launcher — fără configurări, fără bătăi de cap.',
+    'Intră pe **samp.saphirex.ro** direct din launcher — fără configurări, fără bătăi de cap.',
     '',
     '### <:join:1567801374501109820> Descărcare',
     `> <:files:1567796970964394044> **[Installer (recomandat)](${DL}/SaphirexLauncher-Setup.exe)** — se instalează și îți pune scurtătură pe desktop`,
@@ -42,7 +42,6 @@ function describe(version, sizeMb) {
     '> <:thunderr:1567797012991189134> **Conectare rapidă** la server dintr-un singur click',
     '> <:info:1567801367811330098> **Status live** — jucătorii online, ping-ul și detaliile serverului',
     '> <:pages:1567801372223479808> **Staff** — echipa serverului, cu profilul de Discord al fiecăruia',
-    '> <:files:1567796970964394044> **Bug-uri** — raportezi cu `/bug` și vezi în launcher când e rezolvat',
     '> <:lockk:1567796977809367122> **Sigur** — descărcare oficială direct de pe GitHub',
     '',
     '### <:info:1567801367811330098> Detalii',
