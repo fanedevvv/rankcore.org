@@ -578,6 +578,11 @@ async function handleSetupButton(interaction, client, customId) {
       // listener). If we deferUpdate here first, ticketActions.js can't reply.
       if (customId.startsWith("ticket-") || customId.startsWith("ticket_") || customId === "stop-delete") return;
 
+      // Staff applications (Events/StaffApps), Join-to-Create (Systems/jointocreate.js) and
+      // giveaways (Events/Others/giveaway.js) have their own listeners. Acking them here races
+      // those listeners: the apply flow can't confirm the DM, JTC can't open its modals.
+      if (customId.startsWith("staffapp_") || customId.startsWith("jtc_") || customId.startsWith("giveaway_")) return;
+
       // Confession buttons/selects are handled exclusively by confessionInteractions.js
       // via the central router in interactions.js. Never ack them here.
       if (

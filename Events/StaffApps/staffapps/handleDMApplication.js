@@ -24,9 +24,11 @@ async function handleDMApplication(interaction, panel, panelId) {
   const userId  = interaction.user.id;
   const guildId = interaction.guildId;
 
-  const isDeferred    = interaction.deferred || interaction.replied;
+  // Check the interaction state when replying, not once up front: opening the DM takes a
+  // moment and the interaction may have been acknowledged in the meantime.
   const ephemeralReply = (content) => {
-    if (isDeferred) return interaction.followUp({ content, flags: MessageFlags.Ephemeral });
+    if (interaction.replied)  return interaction.followUp({ content, flags: MessageFlags.Ephemeral });
+    if (interaction.deferred) return interaction.editReply({ content });
     return interaction.reply({ content, flags: MessageFlags.Ephemeral });
   };
 
@@ -67,9 +69,10 @@ async function handleDMApplication(interaction, panel, panelId) {
 
     activeDMSessions.set(userId, true);
 
+    // Only a notice in the server — if it can't be shown, the application in DMs still goes on
     await ephemeralReply(
       `<:announcement:1567796950265241662> I've sent you a DM to start your **${panel.name}** application! Check your DMs.`
-    );
+    ).catch(err => console.warn("[StaffApps DM Flow] could not confirm in server:", err.code || err.message));
 
     // ── Ask each question sequentially ───────────────────────────────────────
     for (let i = 0; i < questions.length; i++) {
